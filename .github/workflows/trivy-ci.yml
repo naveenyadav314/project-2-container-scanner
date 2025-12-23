@@ -1,0 +1,38 @@
+name: Advanced Container Security Scan
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker Image
+        run: docker build -t vuln-app:${{ github.sha }} .
+
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget
+          wget https://github.com/aquasecurity/trivy/releases/latest/download/trivy_0.45.0_Linux-64bit.deb
+          sudo dpkg -i trivy_0.45.0_Linux-64bit.deb
+
+      - name: Run Trivy Scan
+        run: |
+          mkdir -p scan_output
+          trivy image --format json --output scan_output/report.json vuln-app:${{ github.sha }}
+
+      - name: Convert JSON → Markdown + Insert to SQLite
+        run: |
+          python scan/trivy_to_md.py scan_output/report.json scan_output/report.md
+
+      - name: Upload scan artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-scan
+          path: scan_output/
